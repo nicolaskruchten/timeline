@@ -297,6 +297,13 @@ function fmtYear(y) {
   if (y === 0) return "1 AD";
   return `${y} AD`;
 }
+// Axis labels: keep the tick's exact value (e.g. 2.5M, 1.5B), no rounding
+function fmtTick(m) {
+  const trim = (v) => String(+v.toFixed(3));
+  if (m >= 1000) return `${trim(m / 1000)}B`;
+  if (m >= 1) return `${trim(m)}M`;
+  return `${trim(m * 1000)}K`;
+}
 function fmtPop(m) {
   if (m >= 1000) return `${(m / 1000).toFixed(1)}B`;
   if (m >= 1) return `${Math.round(m)}M`;
@@ -480,13 +487,8 @@ export default function WorldHistoryStreamgraph() {
     if (yMode === "percent") {
       return [10, 20, 30, 40, 50];
     }
-    const t = [];
-    let step = 50;
-    if (yExtent > 2500) step = 500;
-    else if (yExtent > 1000) step = 200;
-    else if (yExtent > 500) step = 100;
-    for (let v = step; v <= yExtent; v += step) t.push(v);
-    return t;
+    // Nice 1/2/5 steps sized to the visible extent, ~4 ticks per half
+    return d3.scaleLinear().domain([0, yExtent]).ticks(4).filter(v => v > 0);
   }, [yExtent, yMode]);
 
   // ── Tooltip ──
@@ -681,13 +683,13 @@ export default function WorldHistoryStreamgraph() {
               <g transform={`translate(0,${yScale(t)})`}>
                 <line x2={-5} stroke="#bbb" />
                 <text x={-8} textAnchor="end" dominantBaseline="central" fill="#999" fontSize={8} fontFamily="'JetBrains Mono', monospace">
-                  {yMode === "percent" ? `${t}%` : fmtPop(t)}
+                  {yMode === "percent" ? `${t}%` : fmtTick(t)}
                 </text>
               </g>
               <g transform={`translate(0,${yScale(-t)})`}>
                 <line x2={-5} stroke="#bbb" />
                 <text x={-8} textAnchor="end" dominantBaseline="central" fill="#999" fontSize={8} fontFamily="'JetBrains Mono', monospace">
-                  {yMode === "percent" ? `${t}%` : fmtPop(t)}
+                  {yMode === "percent" ? `${t}%` : fmtTick(t)}
                 </text>
               </g>
             </g>
