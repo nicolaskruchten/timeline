@@ -311,11 +311,14 @@ function fmtPop(m) {
 }
 function isCatchall(k) { return k === CK_TOP || k === CK_BOT; }
 
-function getCatchallLabel(xDomain) {
-  const mid = (xDomain[0] + xDomain[1]) / 2;
-  if (mid > 1750) return "Independent States";
-  if (mid > 400) return "Smaller States & Peoples";
-  return "Tribal & Unorganized";
+// The catch-all band's name depends on the era of each point along it
+const CATCHALL_ERAS = [
+  { from: -Infinity, to: 400, name: "Tribal & Unorganized" },
+  { from: 400, to: 1750, name: "Smaller States & Peoples" },
+  { from: 1750, to: Infinity, name: "Independent States" },
+];
+function catchallNameForYear(y) {
+  return CATCHALL_ERAS.find(e => y >= e.from && y < e.to).name;
 }
 
 // ── Component ──
@@ -544,8 +547,6 @@ export default function WorldHistoryStreamgraph() {
     return result;
   }, [xDomain, xScale, yScale, innerW, yMode]);
 
-  const catchallLabel = getCatchallLabel(xDomain);
-
   const fontSize = (bh, mbh) => {
     const r = Math.max(bh, mbh * 0.5);
     if (r > 55) return 12;
@@ -554,24 +555,32 @@ export default function WorldHistoryStreamgraph() {
     return 7;
   };
 
-  const getDisplayName = (k) => isCatchall(k) ? catchallLabel : k;
+  const getDisplayName = (k, year) => isCatchall(k) ? catchallNameForYear(year) : k;
   const getColor = (k) => isCatchall(k) ? CATCHALL_COLOR : (EMPIRE_COLORS[k] || "#444");
 
-  // Catchall labels at viewport center (top and bottom bands)
+  // Catch-all labels: one per era visible in the viewport, centred on that
+  // era's visible span, in both the top and bottom bands
   const catchallLabelNodes = useMemo(() => {
-    const centerYear = (xDomain[0] + xDomain[1]) / 2;
-    let ri = ROWS.findIndex(r => r.year >= centerYear);
-    if (ri < 0) ri = ROWS.length - 1;
-    const tp = activeLayers[CK_TOP][ri];
-    const bp = activeLayers[CK_BOT][ri];
-    const cx = innerW / 2;
+    const [x0, x1] = xDomain;
     const nodes = [];
-    const tH = Math.abs(yScale(tp.y0) - yScale(tp.y1));
-    const bH = Math.abs(yScale(bp.y0) - yScale(bp.y1));
-    if (tH > 16) nodes.push({ id: "ct", x: cx, y: yScale((tp.y0 + tp.y1) / 2) });
-    if (bH > 16) nodes.push({ id: "cb", x: cx, y: yScale((bp.y0 + bp.y1) / 2) });
+    CATCHALL_ERAS.forEach((era, ei) => {
+      const s = Math.max(x0, era.from), e = Math.min(x1, era.to);
+      if (e <= s) return;
+      // Skip if the era's visible span is too narrow for its text (~6.5px/char at 10px)
+      if (xScale(e) - xScale(s) < era.name.length * 6.5 + 16) return;
+      const midYear = (s + e) / 2;
+      let ri = ROWS.findIndex(r => r.year >= midYear);
+      if (ri < 0) ri = ROWS.length - 1;
+      const cx = xScale(ROWS[ri].year);
+      [CK_TOP, CK_BOT].forEach(k => {
+        const p = activeLayers[k][ri];
+        if (Math.abs(yScale(p.y0) - yScale(p.y1)) > 16) {
+          nodes.push({ id: `${k}-${ei}`, x: cx, y: yScale((p.y0 + p.y1) / 2), name: era.name });
+        }
+      });
+    });
     return nodes;
-  }, [xDomain, yScale, innerW, yMode]);
+  }, [xDomain, xScale, yScale, innerW, yMode]);
 
   return (
     <div ref={containerRef} style={{
@@ -663,7 +672,7 @@ export default function WorldHistoryStreamgraph() {
                 fill="#888" fontSize={10} fontWeight={500}
                 fontFamily="'JetBrains Mono', monospace"
                 style={{ fontStyle: "italic", letterSpacing: 0.5 }}
-              >{catchallLabel}</text>
+              >{n.name}</text>
             ))}
           </g>
 
@@ -725,7 +734,7 @@ export default function WorldHistoryStreamgraph() {
           whiteSpace: "nowrap", lineHeight: 1.5, display: "flex", alignItems: "center", gap: 5,
         }}>
           <div style={{ width: 8, height: 8, borderRadius: 2, flexShrink: 0, background: getColor(layerKey) }} />
-          <span style={{ fontWeight: 700, color: "#333" }}>{getDisplayName(layerKey)}</span>
+          <span style={{ fontWeight: 700, color: "#333" }}>{getDisplayName(layerKey, tooltipInfo.year)}</span>
           <span style={{ color: "#888" }}>~{fmtPop(rawVal)} ({pct}%)</span>
         </div>
         );
