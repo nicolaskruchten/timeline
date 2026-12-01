@@ -215,6 +215,13 @@ function interpPop(pts, year) {
   }
   return 0;
 }
+// A polity's final year is exclusive, so a successor starting that same year
+// isn't counted on top of it. Polities still extant at the end of the data keep it.
+function interpPolity(pts, year) {
+  const last = pts[pts.length - 1][0];
+  if (last < 2000 && year >= last) return 0;
+  return interpPop(pts, year);
+}
 function interpWorldPop(year) { return interpPop(WORLD_POP, year) || 14; }
 
 const REGION_ORDER = { ea: 0, sa: 1, se: 2, me: 3, eu: 4, co: 5, am: 6, af: 7 };
@@ -240,7 +247,7 @@ const ROWS = YEARS.map(y => {
   let total = 0;
   empireKeys.forEach(name => {
     const idx = EMPIRES.findIndex(e => e[0] === name);
-    const v = interpPop(EMPIRES[idx][3], y);
+    const v = interpPolity(EMPIRES[idx][3], y);
     vals[name] = v;
     total += v;
   });
